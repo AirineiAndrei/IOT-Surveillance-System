@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Camera Controller</title>
+    <link rel="stylesheet" href="/style.css">
+</head>
+
+<body>
+    <header>
+        <div class="header-inner">
+            <div class="logo">
+                <svg class="logo-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="12" cy="12" r="3" />
+                    <path d="M2 12C2 12 5 5 12 5s10 7 10 7-3 7-10 7S2 12 2 12z" />
+                </svg>
+                <h1>Camera Controller</h1>
+            </div>
+            <div class="header-meta">
+                <span id="cam-count" class="count-badge">— cameras</span>
+                <span id="hb-dot" class="hb-dot" title="Heartbeat"></span>
+            </div>
+        </div>
+    </header>
+
+    <main>
+        <div id="grid" class="grid"></div>
+        <div id="empty" class="empty hidden">
+            <div class="empty-icon">◎</div>
+            <p>Waiting for camera broadcasts…</p>
+            <p class="empty-sub">Cameras announce themselves via UDP on port 4210.</p>
+        </div>
+    </main>
+
+    <footer>
+        <span id="updated">Connecting…</span>
+    </footer>
+
+    <script src="/app.js"></script>
+</body>
+
+</html>

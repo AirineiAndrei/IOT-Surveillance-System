@@ -20,3 +20,9 @@ void saveCredentials(const char *ssid, const char *password);
 // clearCredentials – erases stored credentials so the device re-provisions
 // on next boot (useful for a factory-reset button, etc.).
 void clearCredentials();
+
+// ── Dashboard auth credentials (HTTP Basic Auth) ─────────────────────────────
+bool loadAuthCredentials(char *user, size_t user_len,
+                         char *pass, size_t pass_len);
+void saveAuthCredentials(const char *user, const char *pass);
+void clearAuthCredentials();

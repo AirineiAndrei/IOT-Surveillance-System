@@ -14,6 +14,7 @@ void setupWiFi(const char *ssid, const char *password)
         delay(500);
         Serial.print(".");
     }
+
     Serial.println();
     Serial.println("Wi-Fi connected!");
     printWiFiStatus();
@@ -65,6 +66,41 @@ void saveCredentials(const char *ssid, const char *password)
 void clearCredentials()
 {
     _prefs.begin("wifi", /*readOnly=*/false);
+    _prefs.clear();
+    _prefs.end();
+}
+
+// ── Dashboard auth credentials ────────────────────────────────────────────────
+
+bool loadAuthCredentials(char *user, size_t user_len,
+                         char *pass, size_t pass_len)
+{
+    _prefs.begin("auth", /*readOnly=*/true);
+    String u = _prefs.getString("user", "");
+    String p = _prefs.getString("pass", "");
+    _prefs.end();
+
+    if (u.length() == 0)
+        return false;
+
+    strncpy(user, u.c_str(), user_len - 1);
+    user[user_len - 1] = '\0';
+    strncpy(pass, p.c_str(), pass_len - 1);
+    pass[pass_len - 1] = '\0';
+    return true;
+}
+
+void saveAuthCredentials(const char *user, const char *pass)
+{
+    _prefs.begin("auth", /*readOnly=*/false);
+    _prefs.putString("user", user);
+    _prefs.putString("pass", pass);
+    _prefs.end();
+}
+
+void clearAuthCredentials()
+{
+    _prefs.begin("auth", /*readOnly=*/false);
     _prefs.clear();
     _prefs.end();
 }

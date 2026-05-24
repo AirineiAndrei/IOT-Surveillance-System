@@ -9,16 +9,16 @@ Each mock camera:
 
 Usage examples
 --------------
-  # Single camera with defaults (id=cam1, web port 8081, battery 85%)
+    # Defaults: 5 cameras from this host/IP (cam1..cam5, ports 8081..8085)
   python camera_mock.py
 
   # Custom single camera
   python camera_mock.py --id kitchen --port 8082 --battery 60
 
-  # Three cameras spawned at once (cam1/8081, cam2/8082, cam3/8083)
-  python camera_mock.py --count 3
+    # Three cameras spawned at once (cam1/8081, cam2/8082, cam3/8083)
+    python camera_mock.py --count 3
 
-  # Stop with Ctrl-C
+    # Stop with Ctrl-C
 
 Protocol
 --------
@@ -167,8 +167,8 @@ def main():
                         help="Camera web port (increments for --count > 1)")
     parser.add_argument("--battery", type=int, default=85,
                         help="Starting battery %% (0-100, or 255 for wired)")
-    parser.add_argument("--count",   type=int, default=1,
-                        help="Number of mock cameras to spawn")
+    parser.add_argument("--count",   type=int, default=5,
+                        help="Number of mock cameras to spawn (default: 5)")
     parser.add_argument("--bind",    default="",
                         help="Local interface IP to send broadcasts from "
                              "(e.g. 192.168.1.42).  Auto-detected when omitted.")
@@ -193,7 +193,7 @@ def main():
         t.start()
         threads.append(t)
 
-    print(f"Running {args.count} mock camera(s).  Press Ctrl-C to stop.")
+    print(f"Running {args.count} mock camera(s) from same host/IP.  Press Ctrl-C to stop.")
     try:
         while True:
             time.sleep(1)
