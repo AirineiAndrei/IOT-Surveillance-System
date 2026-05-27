@@ -11,6 +11,16 @@
 #include "common.h"
 #include "protocol.h"
 
+// #define SERVER_SECURE
+
+#ifdef SERVER_SECURE
+#define SERVER_PORT 443
+#define CTRL_SERVER_PORT 8080
+#else
+#define SERVER_PORT 80
+#define CTRL_SERVER_PORT 8080
+#endif
+
 #define CAMERA_ID "cam67"
 
 #define BATTERY_PIN 33
@@ -33,7 +43,7 @@
 #define HREF_GPIO_NUM 23
 #define PCLK_GPIO_NUM 22
 
-#define UDP_BROADCAST_INTERVAL 30 * 1000 /* ms */
+#define UDP_BROADCAST_INTERVAL 5 * 1000 /* ms */
 
 // FreeRTOS task and timer for UDP broadcast
 TaskHandle_t udpBroadcastTaskHandle = NULL;
@@ -45,12 +55,21 @@ volatile bool flashlightActive = false;
 volatile bool motionDetected = false;
 bool wifiConnected = false;
 
+bool enableEmailOnMotion = false;
+
 httpd_handle_t stream_server = NULL;
 httpd_handle_t ctrl_server = NULL;
 WiFiUDP udp;
 unsigned long lastUdpBroadcast = 0;
 
 SMTPSession smtp;
+
+// Protocol macro for embedded HTML
+#ifdef SERVER_SECURE
+#define HTML_PROTOCOL "https"
+#else
+#define HTML_PROTOCOL "http"
+#endif
 
 // HTML page embedded
 const char index_html[] PROGMEM = R"rawliteral(
@@ -64,7 +83,7 @@ body{font-family:sans-serif;background:#1a1a2e;color:#eee;display:flex;flex-dire
 h1{color:#0f3460}
 #stream-container{width:100%;max-width:640px;background:#000;border-radius:8px;overflow:hidden;min-height:240px;display:flex;align-items:center;justify-content:center;margin:10px 0}
 #stream-container img{width:100%;display:block}
-#stream-container p{color:#666}
+#stream-container p{color:#666;width:640px;height:480px;text-align:center;line-height:480px;font-size:24px}
 .controls{display:flex;gap:10px;margin:10px 0}
 button{padding:12px 24px;border:none;border-radius:6px;font-size:16px;cursor:pointer;font-weight:bold;transition:background 0.2s}
 #btn-stream{background:#e94560;color:#fff}
@@ -82,7 +101,7 @@ button{padding:12px 24px;border:none;border-radius:6px;font-size:16px;cursor:poi
 </div>
 <script>
 let streaming=false,flash=false;
-const CTRL='https://'+location.hostname+':8443';
+const CTRL='%s://'+location.hostname+':8080';
 function setStream(state){
   fetch(CTRL+'/stream_set?state='+(state?'1':'0'),{method:'POST'}).then(r=>r.text()).then(t=>{
     streaming=state;
@@ -172,8 +191,11 @@ void initCamera()
 // HTTPS handlers
 esp_err_t index_handler(httpd_req_t *req)
 {
+    enableEmailOnMotion = true; // enable email only after server has been accessed
+    char html_buf[sizeof(index_html) + 16];
+    snprintf(html_buf, sizeof(html_buf), index_html, HTML_PROTOCOL);
     httpd_resp_set_type(req, "text/html");
-    httpd_resp_send(req, index_html, strlen(index_html));
+    httpd_resp_send(req, html_buf, strlen(html_buf));
     return ESP_OK;
 }
 
@@ -285,6 +307,7 @@ esp_err_t flash_set_handler(httpd_req_t *req)
 void startHttpsServer()
 {
     // Stream server on port 443
+#ifdef SERVER_SECURE
     httpd_ssl_config_t stream_conf = HTTPD_SSL_CONFIG_DEFAULT();
     stream_conf.servercert = (const uint8_t *)cert_pem;
     stream_conf.servercert_len = cert_pem_len;
@@ -293,22 +316,32 @@ void startHttpsServer()
     stream_conf.httpd.max_uri_handlers = 4;
     stream_conf.httpd.stack_size = 8192;
     stream_conf.httpd.max_open_sockets = 2;
-    stream_conf.port_secure = 443;
+    stream_conf.port_secure = SERVER_PORT;
     stream_conf.httpd.ctrl_port = 32770;
-
     if (httpd_ssl_start(&stream_server, &stream_conf) == ESP_OK)
     {
+#else
+    httpd_config_t stream_conf = HTTPD_DEFAULT_CONFIG();
+    stream_conf.max_uri_handlers = 4;
+    stream_conf.stack_size = 8192;
+    stream_conf.max_open_sockets = 2;
+    stream_conf.server_port = SERVER_PORT;
+    stream_conf.ctrl_port = 32770;
+    if (httpd_start(&stream_server, &stream_conf) == ESP_OK)
+    {
+#endif
         httpd_uri_t uri_index = {.uri = "/", .method = HTTP_GET, .handler = index_handler, .user_ctx = NULL};
         httpd_uri_t uri_stream = {.uri = "/stream", .method = HTTP_GET, .handler = stream_handler, .user_ctx = NULL};
         httpd_register_uri_handler(stream_server, &uri_index);
         httpd_register_uri_handler(stream_server, &uri_stream);
-        Serial.println("Stream HTTPS server started on :443");
+        Serial.printf("Stream HTTPS server started on :%d\n", SERVER_PORT);
     }
     else
     {
         Serial.println("Failed to start stream server");
     }
 
+#ifdef SERVER_SECURE
     // Control server on port 8443
     httpd_ssl_config_t ctrl_conf = HTTPD_SSL_CONFIG_DEFAULT();
     ctrl_conf.servercert = (const uint8_t *)cert_pem;
@@ -318,11 +351,22 @@ void startHttpsServer()
     ctrl_conf.httpd.max_uri_handlers = 6;
     ctrl_conf.httpd.stack_size = 4096;
     ctrl_conf.httpd.max_open_sockets = 2;
-    ctrl_conf.port_secure = 8443;
+    ctrl_conf.port_secure = SERVER_PORT;
     ctrl_conf.httpd.ctrl_port = 32769;
 
     if (httpd_ssl_start(&ctrl_server, &ctrl_conf) == ESP_OK)
     {
+#else
+    // Control server on port 8080
+    httpd_config_t ctrl_conf = HTTPD_DEFAULT_CONFIG();
+    ctrl_conf.max_uri_handlers = 6;
+    ctrl_conf.stack_size = 4096;
+    ctrl_conf.max_open_sockets = 2;
+    ctrl_conf.server_port = CTRL_SERVER_PORT;
+    ctrl_conf.ctrl_port = 32769;
+    if (httpd_start(&ctrl_server, &ctrl_conf) == ESP_OK)
+    {
+#endif
         httpd_uri_t uri_stream_set = {.uri = "/stream_set", .method = HTTP_POST, .handler = stream_set_handler, .user_ctx = NULL};
         httpd_uri_t uri_flash_set = {.uri = "/flash_set", .method = HTTP_POST, .handler = flash_set_handler, .user_ctx = NULL};
         httpd_uri_t uri_stream_set_opt = {.uri = "/stream_set", .method = HTTP_OPTIONS, .handler = cors_preflight_handler, .user_ctx = NULL};
@@ -331,7 +375,7 @@ void startHttpsServer()
         httpd_register_uri_handler(ctrl_server, &uri_flash_set);
         httpd_register_uri_handler(ctrl_server, &uri_stream_set_opt);
         httpd_register_uri_handler(ctrl_server, &uri_flash_set_opt);
-        Serial.println("Control HTTPS server started on :8443");
+        Serial.printf("Control HTTPS server started on :%d\n", CTRL_SERVER_PORT);
     }
     else
     {
@@ -424,7 +468,7 @@ void sendUdpBroadcast()
     ann.version = CAMERA_PROTO_VERSION;
     strncpy(ann.camera_id, CAMERA_ID, sizeof(ann.camera_id) - 1);
     ann.battery_pct = getBatteryPercentage();
-    ann.web_port = 443;
+    ann.web_port = SERVER_PORT;
 
     udp.beginPacket(broadcastIP, CAMERA_ANNOUNCE_PORT);
     udp.write(reinterpret_cast<uint8_t *>(&ann), sizeof(ann));
@@ -509,7 +553,7 @@ void setup()
 void loop()
 {
     // Motion detection only matters when not streaming
-    if (motionDetected && !streamActive)
+    if (motionDetected && !streamActive && enableEmailOnMotion)
     {
         motionDetected = false;
         Serial.println("Motion detected! Sending email...");
